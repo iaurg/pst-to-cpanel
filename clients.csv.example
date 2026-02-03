@@ -1,0 +1,3 @@
+client_name,pst_path,imap_server,email,password,imap_port,use_ssl
+Acme Corp,/path/to/acme.pst,mail.example.com,user@example.com,password123,993,true
+Another Client,/path/to/another.pst,mail.domain.com,info@domain.com,secretpass,993,true
