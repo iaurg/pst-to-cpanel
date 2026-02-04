@@ -92,20 +92,72 @@ def extract_pst(pst_path: str, output_dir: str, verbose: bool = False) -> bool:
 def map_folder_name(outlook_folder: str) -> str:
     """
     Map Outlook folder name to cPanel IMAP folder name.
-
+    
     Args:
-        outlook_folder: Original Outlook folder name
-
+        outlook_folder: Original Outlook folder name (e.g. "file.pst/Top of Store/Inbox")
+        
     Returns:
         cPanel IMAP folder path
     """
-    # Check direct mapping
-    if outlook_folder in FOLDER_MAPPING:
-        return FOLDER_MAPPING[outlook_folder]
+    parts = outlook_folder.replace('\\', '/').split('/')
+    
+    # 1. Clean up path parts
+    # Remove top-level if it looks like a filename (contains @ or ends in .pst/.001)
+    if parts and ('@' in parts[0] or parts[0].endswith(('.pst', '.001'))):
+        parts.pop(0)
+        
+    # Remove common Outlook roots
+    IGNORED_ROOTS = {
+        'Top of Information Store', 
+        'Início do Repositório de Informações',
+        'Início-do-Repositório-de-Informações',
+        'Personal Folders',
+        'Dossiers personnels',
+        'Arquivos de Dados do Outlook'
+    }
+    
+    if parts and parts[0] in IGNORED_ROOTS:
+        parts.pop(0)
 
-    # For custom folders, prefix with INBOX.
-    # Handle nested folders (e.g., "Projects/2024" -> "INBOX.Projects.2024")
-    clean_name = outlook_folder.replace('/', '.').replace('\\', '.')
+    # Reassemble clean path
+    if not parts:
+        return 'INBOX'
+        
+    clean_path = '/'.join(parts)
+    
+    # 2. Check direct mapping (case-insensitive)
+    # Common mappings including Portuguese and hyphenated versions from readpst
+    MAPPING = {
+        'inbox': 'INBOX',
+        'caixa de entrada': 'INBOX',
+        'caixa-de-entrada': 'INBOX',
+        'sent items': 'INBOX.Sent',
+        'sent': 'INBOX.Sent',
+        'itens enviados': 'INBOX.Sent',
+        'itens-enviados': 'INBOX.Sent',
+        'deleted items': 'INBOX.Trash',
+        'trash': 'INBOX.Trash',
+        'itens excluídos': 'INBOX.Trash',
+        'itens-excluídos': 'INBOX.Trash',
+        'lixeira': 'INBOX.Trash',
+        'drafts': 'INBOX.Drafts',
+        'rascunhos': 'INBOX.Drafts',
+        'junk e-mail': 'INBOX.spam',
+        'junk': 'INBOX.spam',
+        'spam': 'INBOX.spam',
+        'lixo eletrônico': 'INBOX.spam',
+        'outbox': 'INBOX.Drafts',
+        'caixa de saída': 'INBOX.Drafts'
+    }
+    
+    clean_lower = clean_path.lower()
+    if clean_lower in MAPPING:
+        return MAPPING[clean_lower]
+        
+    # 3. For other folders, standardize separator
+    # cPanel uses dot separator usually, but IMAPClient handles creation.
+    # We prefix with INBOX for organization unless it is INBOX itself
+    clean_name = clean_path.replace('/', '.').replace('\\', '.')
     return f"INBOX.{clean_name}"
 
 
@@ -244,7 +296,7 @@ def migrate_client(
 
     # Create temporary directory for extraction
     with tempfile.TemporaryDirectory() as temp_dir:
-        logger.info(f"Extracting PST to temporary directory...")
+        logger.info("Extracting PST to temporary directory...")
 
         # Extract PST
         if not extract_pst(pst_path, temp_dir, verbose):
